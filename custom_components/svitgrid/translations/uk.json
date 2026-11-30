@@ -39,5 +39,12 @@
     "create_entry": {
       "open_panel": "Svitgrid готовий. [Відкрити Svitgrid](/svitgrid)"
     }
+  },
+  "entity": {
+    "number": {
+      "max_mains_charge_current": {
+        "name": "Максимальний струм заряджання від мережі"
+      }
+    }
   }
 }

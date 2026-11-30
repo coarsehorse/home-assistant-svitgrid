@@ -97,6 +97,17 @@ class SmgSetting:
         return self.raw_min <= raw <= self.raw_max
 
 
+MAX_MAINS_CHARGE_CURRENT = SmgSetting(
+    key="maxMainsChargeCurrent",
+    address=333,
+    scale=0.1,
+    unit="A",
+    decimals=1,
+    raw_min=0,
+    raw_max=1200,  # 300 = 30.0 A
+)
+
+
 # Settings whose meaning and bounds do not depend on pack voltage: currents in
 # amps, SOC thresholds in percent, equalisation timers, the AC output, and the
 # buzzer. Correct for every pack on this map.
@@ -111,15 +122,7 @@ _PACK_INDEPENDENT: tuple[SmgSetting, ...] = (
         raw_min=0,
         raw_max=1200,  # 600 = 60.0 A
     ),
-    SmgSetting(
-        key="maxMainsChargeCurrent",
-        address=333,
-        scale=0.1,
-        unit="A",
-        decimals=1,
-        raw_min=0,
-        raw_max=1200,  # 300 = 30.0 A
-    ),
+    MAX_MAINS_CHARGE_CURRENT,
     # -- protection ----------------------------------------------------------
     SmgSetting(
         key="socBackToUtility",

@@ -21,6 +21,7 @@ unit -- between polls.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -29,6 +30,7 @@ from ..eybond_at.identity import REG_PROTOCOL
 from ..eybond_at.register_map import MAX_BLOCK_GAP, MAX_BLOCK_REGISTERS
 from ..eybond_at.session import TransactionFailed, WriteRefused
 from ..eybond_at.smg_settings import (
+    MAX_MAINS_CHARGE_CURRENT,
     SmgSetting,
     smg_settings_for,
     unevaluatable_constraints_for,
@@ -291,6 +293,16 @@ class SmgSettingsExecutor(BaseExecutor):
                 start = address
             previous = address
         return values
+
+    async def read_setting(self, key: str) -> float | None:
+        """Read one catalogue setting in display units."""
+        setting = self._by_key(key)
+        if setting is None:
+            return None
+        words = await self._link.read_registers(setting.address, 1, timeout_s=self._timeout_s)
+        if len(words) != 1 or not setting.contains(words[0]):
+            return None
+        return setting.to_display(words[0])
 
     async def apply(self, key: str, display_value: float) -> VerifiedWrite:
         """Applies one setting, in display units.
@@ -556,6 +568,7 @@ class EybondSmgSettingsExecutor(BaseExecutor):
         self._inverter_serial = inverter_serial
         self._nominal_pack_voltage = nominal_pack_voltage
         self._timeout_s = timeout_s
+        self._settings_lock = asyncio.Lock()
 
     async def set_battery_charge(self, payload: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError("EybondSmgSettingsExecutor does not support set_battery_charge")
@@ -573,13 +586,7 @@ class EybondSmgSettingsExecutor(BaseExecutor):
             )
         return await read_smg_sync_body(session, timeout_s=self._timeout_s)
 
-    async def dispatch(
-        self,
-        command_name: str,
-        payload: dict[str, Any],
-        *,
-        signing: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    async def _current_executor(self) -> tuple[RegisterLink, SmgSettingsExecutor]:
         session = self._hub.session_for(self._inverter_serial)
         if session is None:
             raise NoCollectorConnected(
@@ -587,12 +594,30 @@ class EybondSmgSettingsExecutor(BaseExecutor):
             )
         protocol_words = await session.read_registers(REG_PROTOCOL, 1, timeout_s=self._timeout_s)
         protocol_number = protocol_words[0] if protocol_words else 0
-        inner = SmgSettingsExecutor(
+        return session, SmgSettingsExecutor(
             link=session,
             protocol_number=protocol_number,
             nominal_pack_voltage=self._nominal_pack_voltage,
             timeout_s=self._timeout_s,
         )
+
+    async def read_mains_charge_current(self) -> float | None:
+        async with self._settings_lock:
+            _, inner = await self._current_executor()
+            return await inner.read_setting(MAX_MAINS_CHARGE_CURRENT.key)
+
+    async def dispatch(
+        self,
+        command_name: str,
+        payload: dict[str, Any],
+        *,
+        signing: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if command_name == "set_inverter_setting":
+            async with self._settings_lock:
+                _, inner = await self._current_executor()
+                return await inner.dispatch(command_name, payload)
+        session, inner = await self._current_executor()
         result = await inner.dispatch(command_name, payload)
         if command_name == "read_inverter_settings":
             # In cloud mode no settings mirror reaches the app, so the raw sync

@@ -128,6 +128,11 @@
     }
   },
   "entity": {
+    "number": {
+      "max_mains_charge_current": {
+        "name": "Grid charging current limit"
+      }
+    },
     "binary_sensor": {
       "problem": {
         "name": "Problem"
