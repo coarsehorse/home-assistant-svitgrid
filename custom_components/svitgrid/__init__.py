@@ -1647,7 +1647,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     await _start_telegram(hass, entry, store)
     await hass.config_entries.async_forward_entry_setups(
-        entry, ["sensor", "binary_sensor", "button"]
+        entry, ["sensor", "binary_sensor", "button", "number"]
     )
     _LOGGER.info(
         "Svitgrid started from config entry %s with %d inverter(s)",
@@ -1660,7 +1660,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Cancel background tasks when the user removes the integration."""
-    await hass.config_entries.async_unload_platforms(entry, ["sensor", "binary_sensor", "button"])
+    await hass.config_entries.async_unload_platforms(
+        entry, ["sensor", "binary_sensor", "button", "number"]
+    )
     if entry.disabled_by:
         _remove_panel_if_last(hass, entry)
     state = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
